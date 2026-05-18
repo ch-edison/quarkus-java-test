@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+option java_multiple_files = true;
+option java_package = "com.crediteval.risk.grpc.proto";
+option java_outer_classname = "RiskProto";
+
+package risk;
+
+service DebtsService {
+  rpc GetDebts (DebtsRequest) returns (DebtsResponse);
+}
+
+message DebtsRequest {
+  string cedula = 1;
+}
+
+message Debt {
+  string entity = 1;
+  double monthly_payment = 2;
+  double total_balance = 3;
+}
+
+message DebtsResponse {
+  string cedula = 1;
+  repeated Debt debts = 2;
+  double total_monthly_payment = 3;
+}
