@@ -1,0 +1,69 @@
+name: credit-evaluation
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: credit-eval-postgres
+    environment:
+      POSTGRES_USER: crediteval
+      POSTGRES_PASSWORD: crediteval
+      POSTGRES_DB: credit_eval
+    ports:
+      # Map to 5433 host-side to avoid conflict with any existing local Postgres
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crediteval -d credit_eval"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ms-risk:
+    build:
+      context: ./ms-risk
+      dockerfile: Dockerfile
+    container_name: credit-eval-ms-risk
+    environment:
+      QUARKUS_HTTP_PORT: 8081
+      QUARKUS_GRPC_SERVER_PORT: 9001
+    ports:
+      - "8081:8081"
+      - "9001:9001"
+
+  ms-orchestrator:
+    build:
+      context: ./ms-orchestrator
+      dockerfile: Dockerfile
+    container_name: credit-eval-ms-orchestrator
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ms-risk:
+        condition: service_started
+    environment:
+      QUARKUS_HTTP_PORT: 8080
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/credit_eval
+      QUARKUS_DATASOURCE_USERNAME: crediteval
+      QUARKUS_DATASOURCE_PASSWORD: crediteval
+      RISK_REST_URL: http://ms-risk:8081
+      RISK_GRPC_HOST: ms-risk
+      RISK_GRPC_PORT: "9001"
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: credit-eval-frontend
+    depends_on:
+      - ms-orchestrator
+    environment:
+      VITE_API_URL: http://localhost:8080
+    ports:
+      - "5173:5173"
+
+volumes:
+  pgdata:
